@@ -160,11 +160,11 @@ The XML is validated before embedding. Pass `skipValidation: true` to embed it a
 To keep your own invoice layout, create the CII XML from the invoice, then embed it into your PDF:
 
 ```php
-$xml     = $client->createCii($invoice, ['language' => 'de']);
+$xml     = $client->createCii($invoice, ['language' => 'de', 'schema' => 'zugferd']);
 $zugferd = $client->embedZugferd('layout.pdf', $xml);
 ```
 
-The XML declares the EN 16931 profile, so `embedZugferd()` takes it as is. `language` (`en`, `de` or `fr`) words default texts such as payment terms. The reference page is [create CII](https://www.invoicexml.com/docs/api/create/cii).
+The XML declares the EN 16931 profile, so `embedZugferd()` takes it as is. `schema` set to `zugferd` validates it against the ZUGFeRD schema of that profile; the default `d16b` uses the generic UN/CEFACT CII D16B schema. `language` (`en`, `de` or `fr`) words default texts such as payment terms. The reference page is [create CII](https://www.invoicexml.com/docs/api/create/cii).
 
 ### Create a UBL invoice
 

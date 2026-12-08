@@ -51,8 +51,9 @@ $invoice = [
 ];
 
 try {
-    // 1. Build the CII XML from the invoice data. language words the default texts, such as the payment terms.
-    $cii = $client->createCii($invoice, ['language' => 'de']);
+    // 1. Build the CII XML from the invoice data. schema validates it against the ZUGFeRD profile schema, and language
+    //    words the default texts, such as the payment terms.
+    $cii = $client->createCii($invoice, ['schema' => 'zugferd', 'language' => 'de']);
 
     // 2. Embed the XML into your PDF. The result is a ZUGFeRD PDF/A-3.
     $zugferd = $client->embedZugferd($pdf, $cii);
