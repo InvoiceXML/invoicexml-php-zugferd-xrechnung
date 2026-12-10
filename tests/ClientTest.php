@@ -95,6 +95,35 @@ final class ClientTest extends TestCase
         return self::jsonResponse(['status' => 'accepted', 'messageId' => 'msg-123']);
     }
 
+    /**
+     * Runs $call and returns the E_USER_DEPRECATED messages it raised, @-silenced ones included.
+     *
+     * @return list<string>
+     */
+    private static function deprecations(callable $call): array
+    {
+        $messages = [];
+        set_error_handler(static function (int $level, string $message) use (&$messages): bool {
+            $messages[] = $message;
+
+            return true;
+        }, E_USER_DEPRECATED);
+
+        try {
+            $call();
+        } finally {
+            restore_error_handler();
+        }
+
+        return $messages;
+    }
+
+    /** @return array<string, mixed> The paymentDetails of the last request's invoice. */
+    private function sentPaymentDetails(): array
+    {
+        return json_decode((string) $this->lastRequest()->getBody(), true)['invoice']['paymentDetails'];
+    }
+
     public function testCreateZugferdPostsEnvelopeAndReturnsPdf(): void
     {
         $client = $this->client(self::pdfResponse());
@@ -126,6 +155,80 @@ final class ClientTest extends TestCase
         self::assertSame(['invoice' => self::invoice()], json_decode((string) $this->lastRequest()->getBody(), true));
         self::assertSame('invoice-xrechnung.xml', $file->filename);
         self::assertSame('application/xml', $file->contentType);
+    }
+
+    public function testPaymentAccountsAreSentAsGivenWithoutDeprecation(): void
+    {
+        $accounts = [
+            ['paymentAccountIdentifier' => 'DE89370400440532013000', 'paymentAccountName' => 'Acme Engineering GmbH', 'bic' => 'COBADEFFXXX'],
+            ['paymentAccountIdentifier' => 'DE75512108001245126199'],
+        ];
+        $client = $this->client(self::pdfResponse());
+
+        $deprecations = self::deprecations(fn () => $client->createZugferd(self::invoice() + ['paymentDetails' => ['paymentAccounts' => $accounts]]));
+
+        self::assertSame(['paymentAccounts' => $accounts], $this->sentPaymentDetails());
+        self::assertSame([], $deprecations);
+    }
+
+    public function testDeprecatedAccountKeysAreSentAsTheFirstPaymentAccount(): void
+    {
+        $client = $this->client(self::pdfResponse());
+        $invoice = self::invoice() + ['paymentDetails' => [
+            'paymentMeansCode' => 58,
+            'paymentAccountIdentifier' => 'DE89370400440532013000',
+            'paymentAccountName' => 'Acme Engineering GmbH',
+            'bic' => 'COBADEFFXXX',
+        ]];
+
+        $deprecations = self::deprecations(fn () => $client->createZugferd($invoice));
+
+        self::assertSame([
+            'paymentMeansCode' => 58,
+            'paymentAccounts' => [['paymentAccountIdentifier' => 'DE89370400440532013000', 'paymentAccountName' => 'Acme Engineering GmbH', 'bic' => 'COBADEFFXXX']],
+        ], $this->sentPaymentDetails());
+        self::assertCount(1, $deprecations);
+        self::assertStringContainsString('use paymentAccounts[0]', $deprecations[0]);
+    }
+
+    public function testDeprecatedAccountKeysOverwriteTheFirstOfTheGivenPaymentAccounts(): void
+    {
+        $client = $this->client(self::acceptedResponse());
+        $invoice = self::invoice() + ['paymentDetails' => [
+            'paymentAccounts' => [
+                ['paymentAccountIdentifier' => 'DE02120300000000202051', 'paymentAccountName' => 'Hauptkonto'],
+                ['paymentAccountIdentifier' => 'DE75512108001245126199'],
+            ],
+            'bic' => 'COBADEFFXXX',
+            'paymentAccountIdentifier' => 'DE89370400440532013000',
+        ]];
+
+        $deprecations = self::deprecations(fn () => $client->emailXrechnung($invoice, self::email()));
+
+        self::assertSame(['paymentAccounts' => [
+            ['paymentAccountIdentifier' => 'DE89370400440532013000', 'paymentAccountName' => 'Hauptkonto', 'bic' => 'COBADEFFXXX'],
+            ['paymentAccountIdentifier' => 'DE75512108001245126199'],
+        ]], $this->sentPaymentDetails());
+        self::assertCount(1, $deprecations);
+    }
+
+    public function testNullDeprecatedAccountKeyCreatesNoPaymentAccount(): void
+    {
+        $client = $this->client(new Response(200, ['Content-Type' => 'application/xml'], '<Invoice/>'));
+
+        $deprecations = self::deprecations(fn () => $client->createCii(self::invoice() + ['paymentDetails' => ['paymentMeansCode' => 30, 'bic' => null]]));
+
+        self::assertSame(['paymentMeansCode' => 30], $this->sentPaymentDetails());
+        self::assertCount(1, $deprecations);
+    }
+
+    public function testPaymentDetailsWithOnlyANullDeprecatedAccountKeyAreNotSent(): void
+    {
+        $client = $this->client(self::pdfResponse());
+
+        self::deprecations(fn () => $client->createZugferd(self::invoice() + ['paymentDetails' => ['paymentAccountIdentifier' => null]]));
+
+        self::assertSame(['invoice' => self::invoice()], json_decode((string) $this->lastRequest()->getBody(), true));
     }
 
     public function testCreateXrechnungPassesSyntaxOption(): void
@@ -977,6 +1080,19 @@ final class ClientTest extends TestCase
 
         self::assertSame('https://api.invoicexml.com/v1/extract/json', (string) $this->lastRequest()->getUri());
         self::assertSame(self::invoice(), $result['invoice']);
+    }
+
+    public function testExtractJsonReturnsThePaymentAccounts(): void
+    {
+        $accounts = [
+            ['paymentAccountIdentifier' => 'DE89370400440532013000', 'paymentAccountName' => 'Acme Engineering GmbH', 'bic' => 'COBADEFFXXX'],
+            ['paymentAccountIdentifier' => 'DE75512108001245126199'],
+        ];
+        $client = $this->client(self::jsonResponse(['invoice' => self::invoice() + ['paymentDetails' => ['paymentMeansCode' => 58, 'paymentAccounts' => $accounts]]]));
+
+        $result = $client->extractJson(new File('%PDF', 'in.pdf'));
+
+        self::assertSame($accounts, $result['invoice']['paymentDetails']['paymentAccounts']);
     }
 
     public function testParseJsonUploadsThePdfAndMapsConfidenceAndLanguage(): void

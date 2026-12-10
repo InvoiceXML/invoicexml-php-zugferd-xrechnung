@@ -30,7 +30,7 @@ $pdf = $client->createZugferd([
     'currency'       => 'EUR',
     'seller'         => ['name' => 'Acme Engineering GmbH', 'vatIdentifier' => 'DE123456789', 'postalAddress' => ['line1' => 'Hauptstraße 12', 'city' => 'Berlin', 'postCode' => '10115', 'country' => 'DE']],
     'buyer'          => ['name' => 'Globex SAS', 'postalAddress' => ['line1' => '15 rue de Rivoli', 'city' => 'Paris', 'postCode' => '75001', 'country' => 'FR']],
-    'paymentDetails' => ['paymentAccountIdentifier' => 'DE89370400440532013000'],
+    'paymentDetails' => ['paymentAccounts' => [['paymentAccountIdentifier' => 'DE89370400440532013000']]],
     'lines'          => [['quantity' => 10, 'priceDetails' => ['netPrice' => 150], 'vatInformation' => ['rate' => 19], 'item' => ['name' => 'Senior consulting']]],
 ]);
 
@@ -54,6 +54,8 @@ Sign up at [www.invoicexml.com](https://www.invoicexml.com/account/signup) to st
 ## Usage
 
 Invoices use the field names of the EN 16931 `InvoiceDocument` model from the [OpenAPI specification](https://api.invoicexml.com/v1/openapi). The [API explorer](https://api.invoicexml.com/v1/scalar/) documents every field. Every method that takes a file accepts a path on disk or a `File` object.
+
+`paymentDetails.paymentAccounts` lists the bank accounts the buyer can pay to, each with `paymentAccountIdentifier` (the IBAN) and optional `paymentAccountName` and `bic`. The first entry is the main account.
 
 ### Create a ZUGFeRD PDF
 
@@ -92,7 +94,7 @@ $xml = $client->createXrechnung([
         'postalAddress'     => ['line1' => 'Hauptstätter Straße 79', 'city' => 'Stuttgart', 'postCode' => '70178', 'country' => 'DE'],
         'electronicAddress' => ['identifier' => '08111-00234-45', 'schemeId' => '0204'],
     ],
-    'paymentDetails' => ['paymentMeansCode' => 58, 'paymentAccountIdentifier' => 'DE75512108001245126199'],
+    'paymentDetails' => ['paymentMeansCode' => 58, 'paymentAccounts' => [['paymentAccountIdentifier' => 'DE75512108001245126199']]],
     'lines' => [[
         'quantity'       => 210,
         'unitCode'       => 'HUR',
