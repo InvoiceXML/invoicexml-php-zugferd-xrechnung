@@ -126,12 +126,14 @@ if (!$result->valid) {
 Each finding carries the following fields:
 
 - `rule` is the rule identifier, for example `BR-DE-15`.
-- `layer` is `xsd`, `en16931` or `cius`. A `cius` finding means the invoice is valid EN 16931 but misses a German requirement.
+- `layer` is `xsd`, `en16931`, `cius` or `pdfa`. A `cius` finding means the invoice is valid EN 16931 but misses a German requirement.
 - `message` is a plain-language explanation.
 - `fields` names the invoice fields involved, for example `seller.name`.
 - `line` and `raw` give the XML line and the verbatim validator output.
 
 `$result->data` holds the verdict details, such as `schemaValid`, `schematronValid` and `profile`. `$result->report` is the field report: one row per invoice field with its value and its findings.
+
+For a ZUGFeRD PDF, the file itself is also checked against PDF/A-3, the file format the standard builds on. `$result->data['pdfaValid']` is `true` when the file is a valid PDF/A-3 and `false` when it is not, which also makes `valid` false; `null` means the file was not checked. Findings with the layer `pdfa` name the PDF/A-3 rules, for example `PDFA-6.3.2-1`.
 
 ### Get a validation report as PDF
 
